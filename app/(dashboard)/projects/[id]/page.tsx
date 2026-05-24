@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, use } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import {
   Plus,
@@ -45,9 +45,9 @@ interface Project {
 export default function ProjectHomePage({
   params,
 }: {
-  params: Promise<{ id: string }>
+  params: { id: string }
 }) {
-  const { id: projectId } = use(params)
+  const projectId = params.id
   const [project, setProject] = useState<Project | null>(null)
   const [interviews, setInterviews] = useState<Interview[]>([])
   const [loading, setLoading] = useState(true)

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, use, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import Link from 'next/link'
@@ -71,9 +71,9 @@ interface Project {
 export default function WorkspacePage({
   params,
 }: {
-  params: Promise<{ id: string }>
+  params: { id: string }
 }) {
-  const { id: projectId } = use(params)
+  const projectId = params.id
   const searchParams = useSearchParams()
   const interviewId = searchParams.get('interview')
   const { data: session } = useSession()
