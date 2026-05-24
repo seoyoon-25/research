@@ -10,6 +10,12 @@ import CredentialsProvider from 'next-auth/providers/credentials'
 import { compare } from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
+import {
+  getGoogleClientId,
+  getGoogleClientSecret,
+  getNextAuthSecret,
+  isDev,
+} from '@/lib/env'
 
 const loginSchema = z.object({
   email: z.string().email('유효한 이메일을 입력하세요'),
@@ -21,8 +27,8 @@ export const authOptions: NextAuthOptions = {
   providers: [
     // Google OAuth
     GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID!,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+      clientId: getGoogleClientId(),
+      clientSecret: getGoogleClientSecret(),
     }),
 
     // 이메일/비밀번호
@@ -96,9 +102,9 @@ export const authOptions: NextAuthOptions = {
     },
   },
 
-  secret: process.env.NEXTAUTH_SECRET,
+  secret: getNextAuthSecret(),
 
-  debug: process.env.NODE_ENV === 'development',
+  debug: isDev(),
 }
 
 /**

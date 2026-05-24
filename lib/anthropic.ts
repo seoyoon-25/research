@@ -4,15 +4,18 @@
  */
 
 import Anthropic from '@anthropic-ai/sdk'
+import { getAnthropicApiKey } from '@/lib/env'
 
 // 지연 초기화로 빌드 시 API 키 없어도 에러 방지
 let anthropic: Anthropic | null = null
 
 function getAnthropic(): Anthropic {
   if (!anthropic) {
-    anthropic = new Anthropic({
-      apiKey: process.env.ANTHROPIC_API_KEY,
-    })
+    const apiKey = getAnthropicApiKey()
+    if (!apiKey) {
+      throw new Error('ANTHROPIC_API_KEY가 설정되지 않았습니다')
+    }
+    anthropic = new Anthropic({ apiKey })
   }
   return anthropic
 }

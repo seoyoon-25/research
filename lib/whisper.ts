@@ -9,6 +9,7 @@ import { createReadStream, statSync } from 'fs'
 import { writeFile, unlink, mkdir } from 'fs/promises'
 import path from 'path'
 import ffmpeg from 'fluent-ffmpeg'
+import { getOpenAiApiKey } from '@/lib/env'
 
 // 25MB 제한 (Whisper API 제한)
 const MAX_FILE_SIZE = 25 * 1024 * 1024
@@ -32,9 +33,11 @@ let openai: OpenAI | null = null
 
 function getOpenAI(): OpenAI {
   if (!openai) {
-    openai = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY,
-    })
+    const apiKey = getOpenAiApiKey()
+    if (!apiKey) {
+      throw new Error('OPENAI_API_KEY가 설정되지 않았습니다')
+    }
+    openai = new OpenAI({ apiKey })
   }
   return openai
 }
