@@ -1,0 +1,423 @@
+// ResearchMate Prisma Schema
+// 질적 연구자를 위한 AI 기반 클라우드 분석 플랫폼
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==================== Enums ====================
+
+enum ProjectModule {
+  INTERVIEW
+  YOUTUBE
+}
+
+enum ProjectRole {
+  OWNER
+  RESEARCHER
+  CODER
+}
+
+enum InterviewStatus {
+  PENDING
+  PROCESSING
+  DONE
+  FAILED
+}
+
+enum SpeakerOrigin {
+  SOUTH_KOREAN
+  NORTH_KOREAN
+  UNKNOWN
+}
+
+enum CodeLevel {
+  OPEN
+  AXIAL
+  SELECTIVE
+}
+
+enum CodeAction {
+  APPLY
+  REMOVE
+  EDIT
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  DONE
+  FAILED
+}
+
+// ==================== NextAuth Models ====================
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ==================== User ====================
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  password      String?   // 이메일/비밀번호 인증용 (bcrypt 해시)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts         Account[]
+  sessions         Session[]
+  projects         Project[]
+  projectMembers   ProjectMember[]
+  codeApplications CodeApplication[]
+  memos            Memo[]
+  reflexivityLogs  ReflexivityLog[]
+  jobs             Job[]
+}
+
+// ==================== Project ====================
+
+model Project {
+  id          String        @id @default(cuid())
+  name        String
+  description String?       @db.Text
+  module      ProjectModule @default(INTERVIEW)
+  methodology String?       // 연구 방법론 (근거이론, 현상학 등)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?     // Soft delete
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  members           ProjectMember[]
+  interviews        Interview[]
+  codes             Code[]
+  memos             Memo[]
+  youtubeVideos     YoutubeVideo[]
+  codeCoOccurrences CodeCoOccurrence[]
+  reflexivityLogs   ReflexivityLog[]
+  jobs              Job[]
+
+  @@index([userId])
+  @@index([module])
+  @@index([deletedAt])
+}
+
+// ==================== ProjectMember ====================
+
+model ProjectMember {
+  id        String      @id @default(cuid())
+  role      ProjectRole @default(RESEARCHER)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([projectId])
+  @@index([userId])
+}
+
+// ==================== Interview ====================
+
+model Interview {
+  id              String          @id @default(cuid())
+  title           String
+  description     String?         @db.Text
+  audioUrl        String?
+  duration        Int?            // 초 단위
+  status          InterviewStatus @default(PENDING)
+  participantCode String?         // 참여자 코드 (예: P01, P02)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  deletedAt       DateTime?       // Soft delete
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  segments TranscriptSegment[]
+  speakers Speaker[]
+  jobs     Job[]
+
+  @@index([projectId])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+// ==================== Speaker ====================
+
+model Speaker {
+  id        String   @id @default(cuid())
+  name      String   // 표시 이름 (예: 참여자A, 면접자)
+  label     String   // Whisper 라벨 (예: SPEAKER_00, SPEAKER_01)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  interviewId String
+  interview   Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+
+  segments TranscriptSegment[]
+
+  @@unique([interviewId, label])
+  @@index([interviewId])
+}
+
+// ==================== TranscriptSegment ====================
+
+model TranscriptSegment {
+  id            String        @id @default(cuid())
+  text          String        @db.Text
+  startTime     Float         // 초 단위
+  endTime       Float         // 초 단위
+  speakerOrigin SpeakerOrigin @default(UNKNOWN)
+  isAiSuggested Boolean       @default(false) // AI가 화자 구분을 제안했는지
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  interviewId String
+  interview   Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+
+  speakerId String?
+  speaker   Speaker? @relation(fields: [speakerId], references: [id], onDelete: SetNull)
+
+  codeApplications CodeApplication[]
+  memos            Memo[]
+
+  @@index([interviewId])
+  @@index([speakerId])
+  @@index([startTime, endTime])
+}
+
+// ==================== Code ====================
+
+model Code {
+  id            String    @id @default(cuid())
+  name          String
+  description   String?   @db.Text
+  color         String?   // HEX 색상 (예: #FF5733)
+  level         CodeLevel @default(OPEN)
+  isAiSuggested Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime? // Soft delete
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  // Self-relation: 계층 구조 (OPEN → AXIAL → SELECTIVE)
+  parentId String?
+  parent   Code?   @relation("CodeHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children Code[]  @relation("CodeHierarchy")
+
+  codeApplications CodeApplication[]
+  memos            Memo[]
+  // 공출현 관계
+  coOccurrencesA   CodeCoOccurrence[] @relation("CodeA")
+  coOccurrencesB   CodeCoOccurrence[] @relation("CodeB")
+
+  @@unique([projectId, name, deletedAt])
+  @@index([projectId])
+  @@index([parentId])
+  @@index([level])
+  @@index([deletedAt])
+}
+
+// ==================== CodeApplication ====================
+// 감사 추적: 절대 삭제하지 않음
+
+model CodeApplication {
+  id        String     @id @default(cuid())
+  action    CodeAction
+  createdAt DateTime   @default(now())
+
+  codeId String
+  code   Code   @relation(fields: [codeId], references: [id], onDelete: Cascade)
+
+  segmentId String
+  segment   TranscriptSegment @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([codeId])
+  @@index([segmentId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// ==================== Memo ====================
+
+model Memo {
+  id        String    @id @default(cuid())
+  content   String    @db.Text
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime? // Soft delete
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // 코드 또는 세그먼트에 연결 (둘 다 nullable)
+  codeId String?
+  code   Code?   @relation(fields: [codeId], references: [id], onDelete: SetNull)
+
+  segmentId String?
+  segment   TranscriptSegment? @relation(fields: [segmentId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([userId])
+  @@index([codeId])
+  @@index([segmentId])
+  @@index([deletedAt])
+}
+
+// ==================== ReflexivityLog ====================
+
+model ReflexivityLog {
+  id        String   @id @default(cuid())
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([userId])
+}
+
+// ==================== YoutubeVideo ====================
+
+model YoutubeVideo {
+  id          String   @id @default(cuid())
+  youtubeId   String   // YouTube 영상 ID
+  title       String
+  channelName String
+  thumbnail   String?  // 썸네일 URL
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  comments Comment[]
+
+  @@unique([projectId, youtubeId])
+  @@index([projectId])
+}
+
+// ==================== Comment ====================
+
+model Comment {
+  id        String   @id @default(cuid())
+  text      String   @db.Text
+  likes     Int      @default(0)
+  sentiment String?  // 감성 분석 결과 (positive, negative, neutral)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  videoId String
+  video   YoutubeVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@index([videoId])
+  @@index([sentiment])
+}
+
+// ==================== CodeCoOccurrence ====================
+
+model CodeCoOccurrence {
+  id        String   @id @default(cuid())
+  count     Int      @default(1) // 공출현 횟수
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  codeAId String
+  codeA   Code   @relation("CodeA", fields: [codeAId], references: [id], onDelete: Cascade)
+
+  codeBId String
+  codeB   Code   @relation("CodeB", fields: [codeBId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, codeAId, codeBId])
+  @@index([projectId])
+  @@index([codeAId])
+  @@index([codeBId])
+}
+
+// ==================== Job ====================
+// 비동기 작업 추적 (Whisper 전사, YouTube 수집 등)
+
+model Job {
+  id        String    @id @default(cuid())
+  type      String    // transcribe, youtube_collect, analyze 등
+  status    JobStatus @default(PENDING)
+  payload   Json      // 작업 입력 데이터
+  result    Json?     // 작업 결과 데이터 (nullable)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  projectId   String
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  interviewId String?
+  interview   Interview? @relation(fields: [interviewId], references: [id], onDelete: SetNull)
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([interviewId])
+  @@index([userId])
+  @@index([status])
+  @@index([type])
+}
